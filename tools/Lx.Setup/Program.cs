@@ -88,6 +88,13 @@ namespace Lx.Setup
             return local;
         }
 
+        // 标题里的版本号跟程序集版本走（Directory.Build.props），别写死。
+        internal static string ProductVersion()
+        {
+            Version v = Assembly.GetExecutingAssembly().GetName().Version;
+            return v is null ? "" : v.Major + "." + v.Minor + "." + v.Build;
+        }
+
         internal static string FallbackTarget()
         {
             return Path.Combine(
@@ -108,7 +115,7 @@ namespace Lx.Setup
 
         public SetupForm()
         {
-            Text = "Lx yulin carp 1.4.2 安装";
+            Text = "Lx yulin carp " + Program.ProductVersion() + " 安装";
             Width = 620;
             Height = 300;
             StartPosition = FormStartPosition.CenterScreen;
@@ -119,7 +126,7 @@ namespace Lx.Setup
 
             var title = new Label
             {
-                Text = "Lx yulin carp 1.4.2",
+                Text = "Lx yulin carp " + Program.ProductVersion(),
                 Font = new Font("Microsoft YaHei UI", 16F, FontStyle.Bold),
                 Left = 24,
                 Top = 18,

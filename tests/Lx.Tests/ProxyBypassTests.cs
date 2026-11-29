@@ -29,4 +29,36 @@ public sealed class ProxyBypassTests
         Assert.Contains("*.dpdns.org", ProxyConfig.BypassHosts);
         Assert.Contains("127.0.0.1", ProxyConfig.BypassHosts);
     }
+
+    // 回归：BypassHosts 里的「*.dpdns.org」不能直接当 WebProxy 的正则列表用，
+    // 否则构造时就会抛 Invalid pattern，检查更新直接失败（1.5.1 线上事故）。
+    [Fact]
+    public void ManualProxy_BuildsClientWithoutThrowing()
+    {
+        ProxyConfig.Configure("manual", "http://127.0.0.1:7897");
+        try
+        {
+            using var client = ProxyConfig.GetClient(TimeSpan.FromSeconds(5));
+            Assert.NotNull(client);
+        }
+        finally
+        {
+            ProxyConfig.Configure("system", null);
+        }
+    }
+
+    [Fact]
+    public void SystemProxy_BuildsClientWithoutThrowing()
+    {
+        ProxyConfig.Configure("system", null);
+        try
+        {
+            using var client = ProxyConfig.GetClient(TimeSpan.FromSeconds(5));
+            Assert.NotNull(client);
+        }
+        finally
+        {
+            ProxyConfig.Configure("system", null);
+        }
+    }
 }

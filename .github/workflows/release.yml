@@ -34,6 +34,20 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      # 上一版 Release 的 files.json 用来生成 delete.txt（新版本删掉的文件清单）。
+      # 发布新 Release 之前，latest 指向的还是上一版，所以这里拉到的是上一版清单。
+      - name: Fetch previous files.json
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path previous | Out-Null
+          try {
+            Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/latest/download/files.json" `
+              -OutFile "previous/files.json" -UseBasicParsing
+            Write-Host "previous files.json fetched"
+          } catch {
+            Write-Warning "没有上一版 files.json，跳过 delete.txt"
+          }
+
       # release.ps1 里已经做了：tag 与 Directory.Build.props 版本一致性校验、测试、打包、生成 update.json
       - name: Build release package
         shell: pwsh
@@ -41,7 +55,8 @@ jobs:
           ./release.ps1 `
             -Repo "${{ github.repository }}" `
             -Tag "${{ inputs.tag || github.ref_name }}" `
-            -Notes "Lx Launcher ${{ inputs.tag || github.ref_name }}"
+            -Notes "${{ inputs.tag || github.ref_name }} 更新（详见 RELEASE.md）" `
+            -PreviousFiles "previous/files.json"
 
       - name: Verify artifacts
         shell: pwsh

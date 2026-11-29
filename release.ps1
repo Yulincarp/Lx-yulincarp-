@@ -8,6 +8,11 @@
     [ValidateSet("stable", "beta")]
     [string]$Channel = "stable",
     [string]$Runtime = "win-x64",
+    # 默认多文件发布：单文件自解压在 longPathAware + 非 ASCII 用户目录下会创建解压目录失败。
+    # 要回退旧的单文件形态就加 -SingleFile。
+    [switch]$SingleFile,
+    # 上一版的 files.json；传了就据此生成 delete.txt（新版本删掉的文件清单）
+    [string]$PreviousFiles = "",
     [switch]$SkipTests
 )
 
@@ -33,17 +38,46 @@ if (-not $SkipTests) {
     }
 }
 
-& (Join-Path $root "publish.ps1") -Runtime $Runtime
+# 先不打包：删除清单要写进发布目录，然后再压 zip
+& (Join-Path $root "publish.ps1") -Runtime $Runtime -MultiFile:(-not $SingleFile) -NoZip
 if ($LASTEXITCODE -ne 0) {
     throw "publish.ps1 failed"
 }
 
 $slug = "Lx-yulin-carp"
 $out = Join-Path $root "dist\$slug-$version-$Runtime"
-$zip = "$out.zip"
-if (-not (Test-Path $zip)) {
-    throw "publish.ps1 did not create $zip"
+if (-not (Test-Path $out)) {
+    throw "publish.ps1 did not create $out"
 }
+
+# 上一版有、这一版没有的文件：写进 delete.txt，客户端替换时先备份再删
+$deleteList = Join-Path $out "delete.txt"
+if (Test-Path -LiteralPath $deleteList) {
+    Remove-Item -LiteralPath $deleteList -Force
+}
+if (-not [string]::IsNullOrWhiteSpace($PreviousFiles) -and (Test-Path -LiteralPath $PreviousFiles)) {
+    $prev = Get-Content -LiteralPath $PreviousFiles -Raw | ConvertFrom-Json
+    if ($prev -and $prev.files) {
+        $prevPaths = @($prev.files | ForEach-Object { $_.path })
+        $nowPaths = @(
+            Get-ChildItem -LiteralPath $out -Recurse -File |
+                Where-Object { $_.Name -ne 'delete.txt' } |
+                ForEach-Object { $_.FullName.Substring($out.Length).TrimStart('\', '/').Replace('\', '/') }
+        )
+        $removed = @($prevPaths | Where-Object { $nowPaths -notcontains $_ })
+        if ($removed.Count -gt 0) {
+            [System.IO.File]::WriteAllText($deleteList, (($removed -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+            Write-Host "delete.txt: $($removed.Count) files removed vs previous release"
+        }
+    }
+}
+
+# 打包（含 delete.txt）
+$zip = "$out.zip"
+if (Test-Path -LiteralPath $zip) {
+    Remove-Item -LiteralPath $zip -Force
+}
+Compress-Archive -Path (Join-Path $out "*") -DestinationPath $zip -Force
 
 $setup = Join-Path $root "dist\Lx-yulin-carp-$version-Setup.exe"
 Write-Host "Building Setup.exe..."
@@ -86,7 +120,9 @@ $filesName = if ($Channel -eq "beta") { "files-beta.json" } else { "files.json" 
 # 客户端拿它和本地文件比对，只下变化的那些；没有这份清单就退回整包。
 $publishDir = $out
 $fileEntries = @(
-    Get-ChildItem -LiteralPath $publishDir -Recurse -File | Sort-Object FullName | ForEach-Object {
+    Get-ChildItem -LiteralPath $publishDir -Recurse -File |
+        Where-Object { $_.Name -ne 'delete.txt' } |
+        Sort-Object FullName | ForEach-Object {
         [ordered]@{
             # PS 5.1 的 .NET Framework 没有 Path.GetRelativePath，手动截断
             path = $_.FullName.Substring($publishDir.Length).TrimStart('\', '/').Replace('\', '/')

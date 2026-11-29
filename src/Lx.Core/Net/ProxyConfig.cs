@@ -85,7 +85,29 @@ public static class ProxyConfig
         }
     }
 
-    // 把系统代理解析成具体的地址，再带上绕过列表。
+    // 代理包装：命中绕过名单的主机直连，其余交给内层代理。
+    // 不能把 BypassHosts 直接当 WebProxy 的 bypassList——那是正则列表，
+    // 「*.dpdns.org」会让 WebProxy 构造时抛 Invalid pattern（1.5.1 的线上事故）。
+    private sealed class BypassProxy : IWebProxy
+    {
+        private readonly IWebProxy _inner;
+
+        public BypassProxy(IWebProxy inner) => _inner = inner;
+
+        public ICredentials? Credentials
+        {
+            get => _inner.Credentials;
+            set => _inner.Credentials = value;
+        }
+
+        public Uri? GetProxy(Uri destination) =>
+            ShouldBypass(destination.Host) ? destination : _inner.GetProxy(destination);
+
+        public bool IsBypassed(Uri host) =>
+            ShouldBypass(host.Host) || _inner.IsBypassed(host);
+    }
+
+    // 把系统代理解析成具体的地址，再交给 BypassProxy 处理绕过。
     // 拿不到（比如 Linux 上没有配置）就返回 null，交回"直连"。
     private static IWebProxy? CreateSystemProxy()
     {
@@ -99,7 +121,7 @@ public static class ProxyConfig
                 return null;
             }
 
-            return new WebProxy(resolved, true, BypassHosts);
+            return new BypassProxy(new WebProxy(resolved));
         }
         catch (PlatformNotSupportedException)
         {
@@ -128,7 +150,7 @@ public static class ProxyConfig
             }
             else if (_mode == "manual" && _url is not null)
             {
-                handler.Proxy = new WebProxy(_url, true, BypassHosts);
+                handler.Proxy = new BypassProxy(new WebProxy(_url));
                 handler.UseProxy = true;
             }
             else

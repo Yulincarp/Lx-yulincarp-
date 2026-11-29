@@ -1,4 +1,53 @@
-# Lx yulin carp v1.5.1 发布说明
+# Lx yulin carp v1.5.2 发布说明
+
+> 修复版：1.5.1 的两个线上问题，外加发布形态从「单文件自解压」切到「多文件自包含」。
+> 整理时间 2026-11-29。
+
+## 修了什么
+
+### 1. 单文件自解压在中文用户目录下启动失败（fix）
+
+现象：1.5.1 发布版在 `C:\Users\百合园小瑶\...` 这类非 ASCII 用户目录下双击后没有窗口、没有提示，退出码 `0x8000809F` / `0x800080A0`。
+
+根因：`app.manifest` 里的 `longPathAware=true` 会让 .NET 8 单文件 host 在非 ASCII 用户目录下创建解压目录失败。最小复现：一个空的 WPF 单文件程序，加上 longPathAware 放到中文路径下必现；去掉就正常。
+
+处理：**保留长路径支持，改发布形态**——从单文件自解压改成**多文件自包含**（`publish.ps1 -MultiFile`，`release.ps1` 默认走它）。多文件不做自解压，longPathAware 不受影响，玩家仍然不需要装 .NET Runtime。
+
+### 2. 开着系统代理时检查更新失败（fix）
+
+现象：1.5.1 开着系统代理时日志出现 `[更新] 检查失败：Invalid pattern '*.dpdns.org' at offset 1`，检查更新和自更新全废。
+
+根因：`ProxyConfig.BypassHosts` 是给 `ShouldBypass` 用的字符串匹配列表，却被直接当成 `WebProxy` 的 bypassList 传进去——那是**正则**列表，`*.dpdns.org` 不合法，构造时抛异常。
+
+处理：新增 `BypassProxy : IWebProxy` 包装，命中名单的主机直连、其余交给内层代理；manual / system 两种模式都走它。补 2 条回归测试钉住「构造不抛异常」。
+
+## 发布形态变化（重要）
+
+- `Lx-yulin-carp-1.5.2-win-x64.zip` 现在是一个**目录**（exe + 运行所需 dll，约 190MB / 382 个文件），不是单个 exe。
+- 自更新替换逻辑本来就支持逐文件备份/覆盖，客户端侧无需改动；从单文件版直接升级过来没问题。
+- 差量更新终于有意义：以后版本之间只下载变化的文件。
+- 旧形态保留：`publish.ps1` 默认仍产单文件，`release.ps1 -SingleFile` 可回退。
+
+## 测试
+
+**193 条全绿**（含代理回归 2 条）。
+
+## 升级注意
+
+- 1.5.1 及更早用户可以直接自更新到本版。
+- 本版是首次切换发布形态，旧目录里只有 exe + run.cmd，不会有残留文件问题。
+
+## 本次变更（commit）
+
+| 提交 | 内容 |
+|---|---|
+| `（本版）` | `app.manifest` 保留 longPathAware + 发布形态改多文件自包含 |
+| `（本版）` | 代理绕过改用 `BypassProxy` 包装，修 `Invalid pattern` |
+| `（本版）` | `publish.ps1 -MultiFile` / `release.ps1` 默认多文件 |
+
+---
+
+# 附：Lx yulin carp v1.5.1 发布说明（2026-11-22）
 
 > 修复版：v1.5.0 发布当天实测撞出来的两个自更新问题。无破坏性变更。
 > 整理时间 2026-11-22。
