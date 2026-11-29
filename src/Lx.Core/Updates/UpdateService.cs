@@ -444,9 +444,11 @@ New-Item -ItemType Directory -Force -Path $Backup | Out-Null
 
 # 备份这次要覆盖的每一个文件（不只是 exe）：整包更新时就是整个目录，
 # 差量更新时只有变化的那些，两种情况用同一套恢复逻辑。
+# 注意：这脚本跑在 Windows PowerShell 5.1（.NET Framework 4.8）上，
+# 没有 Path.GetRelativePath，只能手动截断。
 $staged = Get-ChildItem -Path $Source -Recurse -File | Where-Object { $_.Name -ne 'delete.txt' }
 foreach ($f in $staged) {
-    $rel = [System.IO.Path]::GetRelativePath($Source, $f.FullName)
+    $rel = $f.FullName.Substring($Source.Length).TrimStart('\', '/')
     $dest = Join-Path $Backup $rel
     New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
     Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
@@ -487,7 +489,7 @@ try {
         $_.Name -ne 'apply-error.txt' -and $_.FullName -notlike (Join-Path $deletedDir '*')
     }
     foreach ($f in $saved) {
-        $rel = [System.IO.Path]::GetRelativePath($Backup, $f.FullName)
+        $rel = $f.FullName.Substring($Backup.Length).TrimStart('\', '/')
         $dest = Join-Path $Target $rel
         New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
         Copy-Item -LiteralPath $f.FullName -Destination $dest -Force -ErrorAction SilentlyContinue
@@ -495,7 +497,7 @@ try {
 
     if (Test-Path $deletedDir) {
         Get-ChildItem -Path $deletedDir -Recurse -File | ForEach-Object {
-            $rel = [System.IO.Path]::GetRelativePath($deletedDir, $_.FullName)
+            $rel = $_.FullName.Substring($deletedDir.Length).TrimStart('\', '/')
             $dest = Join-Path $Target $rel
             New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
             Copy-Item -LiteralPath $_.FullName -Destination $dest -Force -ErrorAction SilentlyContinue
