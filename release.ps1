@@ -110,7 +110,7 @@ $baseUrl = if ($Repo -and $Repo.Contains("/")) {
 $assetName = "$slug-$version-$Runtime.zip"
 
 if ([string]::IsNullOrWhiteSpace($Notes)) {
-    $Notes = "Lx yulin carp v$version"
+    $Notes = "Lx yulin carp v$version 更新（详见 RELEASE.md）"
 }
 
 $manifestName = if ($Channel -eq "beta") { "update-beta.json" } else { "update.json" }
