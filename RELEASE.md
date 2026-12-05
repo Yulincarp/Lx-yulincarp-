@@ -1,4 +1,27 @@
-# Lx yulin carp v1.5.5 发布说明
+# Lx yulin carp v1.5.6 发布说明
+
+> 修复文件/文件夹对话框在 Win10 1909 上崩溃（0xC0000005）。
+> 整理时间 2026-12-05。
+
+## 修了什么
+
+**点「导入」「导出包」「选择皮肤」「添加 mod」「更改数据目录」后弹 0xC0000005**
+
+现象：Windows 文件选择框打开后，浏览任何目录（C 盘、D 盘、桌面）都会弹出
+`Exception Processing Message 0xc0000005 - Unexpected parameters`，Lx 进程异常；而记事本、资源管理器的文件对话框完全正常。
+
+根因：Lx 用的是 .NET 8 WPF 的 `Microsoft.Win32.OpenFileDialog` / `OpenFolderDialog`。这两个封装在这台 Win10 1909 上会在对话框的消息处理里踩原生访问冲突（重启无效、换目录无关）。
+
+处理：全部改用 WinForms 的 `System.Windows.Forms.OpenFileDialog` / `FolderBrowserDialog`——底层同样是系统 IFileDialog，但封装路径不同。WPF+WinForms 混用的两处冲突一并处理：WinForms 全局 using 和 WPF 的同名类型（Application/DragEventArgs 等）冲突、WinForms 分析器要求改 DPI 设置的硬性检查。
+
+## 升级注意
+
+- 功能与 1.5.5 一致，只换对话框实现。
+- 1.5.5 及更早用户可以直接自更新到本版。
+
+---
+
+# 附：Lx yulin carp v1.5.5 发布说明（2026-11-29）
 
 > 自更新替换脚本修复的验证版本。功能与 1.5.4 相同。
 > 整理时间 2026-11-29。

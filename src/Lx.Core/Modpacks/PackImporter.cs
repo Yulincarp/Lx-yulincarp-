@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Lx.Probe.Diagnostics;
 using Lx.Probe.Instances;
 using Lx.Probe.Resolve;
 using SharpCompress.Archives;
@@ -20,25 +21,44 @@ public static class PackImporter
 {
     public static PackKind DetectKind(string path)
     {
-        using IArchive archive = ArchiveFactory.OpenArchive(path);
-        List<string> keys = archive.Entries
-            .Where(entry => !entry.IsDirectory)
-            .Select(entry => KeyOf(entry).Replace('\\', '/'))
-            .ToList();
-
-        if (keys.Any(key => key.EndsWith("modrinth.index.json", StringComparison.OrdinalIgnoreCase)))
+        IArchive archive;
+        try
         {
-            return PackKind.Modrinth;
+            archive = ArchiveFactory.OpenArchive(path);
+        }
+        catch (Exception ex) when (ex is SharpCompress.Common.ArchiveException or IOException or UnauthorizedAccessException)
+        {
+            // 用户可能选了一个不是压缩包的文件（或者压缩包损坏）。这里转成 LxException，
+            // 让界面走「导入失败」提示，而不是抛到 UI 线程把启动器整挂。
+            throw new LxException(
+                LxErrorKind.InvalidConfig,
+                "导入整合包",
+                $"这个文件打不开，可能不是有效的整合包压缩包：{ex.Message}",
+                null,
+                ex);
         }
 
-        bool hasManifest = keys.Any(key => key.EndsWith("manifest.json", StringComparison.OrdinalIgnoreCase));
-        bool hasOverrides = keys.Any(key => key.StartsWith("overrides/", StringComparison.OrdinalIgnoreCase));
-        if (hasManifest && hasOverrides)
+        using (archive)
         {
-            return PackKind.CurseForge;
-        }
+            List<string> keys = archive.Entries
+                .Where(entry => !entry.IsDirectory)
+                .Select(entry => KeyOf(entry).Replace('\\', '/'))
+                .ToList();
 
-        return PackKind.Generic;
+            if (keys.Any(key => key.EndsWith("modrinth.index.json", StringComparison.OrdinalIgnoreCase)))
+            {
+                return PackKind.Modrinth;
+            }
+
+            bool hasManifest = keys.Any(key => key.EndsWith("manifest.json", StringComparison.OrdinalIgnoreCase));
+            bool hasOverrides = keys.Any(key => key.StartsWith("overrides/", StringComparison.OrdinalIgnoreCase));
+            if (hasManifest && hasOverrides)
+            {
+                return PackKind.CurseForge;
+            }
+
+            return PackKind.Generic;
+        }
     }
 
     public static async Task<PackImportResult> ImportAsync(

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -228,19 +229,18 @@ public partial class SettingsWindow : Window
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
-        {
-            Title = "选择 java.exe",
-            Filter = "java.exe|java.exe|所有文件|*.*",
-        };
-
-        if (dialog.ShowDialog() != true)
+        string? javaPath = TextInputWindow.Show(
+            this,
+            "选择 java.exe",
+            "java.exe 的完整路径（可粘贴）：",
+            "");
+        if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
         {
             return;
         }
 
         var choices = (List<JavaChoice>)JavaBox.ItemsSource;
-        var choice = new JavaChoice(dialog.FileName, $"自定义 — {dialog.FileName}");
+        var choice = new JavaChoice(javaPath, $"自定义 — {javaPath}");
         choices.Insert(1, choice);
         JavaBox.ItemsSource = null;
         JavaBox.ItemsSource = choices;

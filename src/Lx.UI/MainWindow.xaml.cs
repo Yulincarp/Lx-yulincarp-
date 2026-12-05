@@ -247,18 +247,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new OpenFileDialog
+        string? skinPath = TextInputWindow.Show(
+            this,
+            "选择皮肤",
+            "皮肤 PNG 的完整路径（64×64 或 64×32；从资源管理器 Shift+右键「复制为路径」粘贴进来）：",
+            "");
+        if (string.IsNullOrWhiteSpace(skinPath) || !File.Exists(skinPath))
         {
-            Title = "选择皮肤（64×64 或 64×32 的 PNG）",
-            Filter = "Minecraft 皮肤|*.png",
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
+            Log("皮肤文件不存在：" + skinPath);
             return;
         }
 
-        string path = SkinService.ImportLocal(_installRoot, account.Uuid, dialog.FileName, out string error);
+        string path = SkinService.ImportLocal(_installRoot, account.Uuid, skinPath, out string error);
         if (path.Length == 0)
         {
             Log($"导入皮肤失败：{error}");
@@ -626,18 +626,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new OpenFolderDialog
+        string? target = TextInputWindow.Show(
+            this,
+            "更改数据目录",
+            "新数据目录的完整路径（必须是一个空目录）：",
+            Path.GetDirectoryName(_installRoot) ?? _installRoot);
+        if (string.IsNullOrWhiteSpace(target) || !Directory.Exists(target))
         {
-            Title = "选择新的数据目录（必须为空目录）",
-            InitialDirectory = Path.GetDirectoryName(_installRoot) ?? _installRoot,
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
+            Log("数据目录不存在：" + target);
             return;
         }
-
-        string target = dialog.FolderName;
         MessageBoxResult confirm = MessageBox.Show(
             L10n.T("S311", _installRoot, target),
             L10n.T("S300"),
@@ -710,18 +708,16 @@ public partial class MainWindow : Window
         }
 
         string? guessed = DataMigrationService.GuessOldDataRoot();
-        var dialog = new OpenFolderDialog
+        string? source = TextInputWindow.Show(
+            this,
+            "从旧版导入数据",
+            "旧版 Lx 数据目录的完整路径（形如 ...\\minecraft 或 ...\\Lx）：",
+            guessed ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        if (string.IsNullOrWhiteSpace(source) || !Directory.Exists(source))
         {
-            Title = "选择旧版 Lx 数据目录（minecraft 或 %APPDATA%\\Lx）",
-            InitialDirectory = guessed ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
+            Log("目录不存在：" + source);
             return;
         }
-
-        string source = dialog.FolderName;
         if (!DataMigrationService.IsLikelyDataRoot(source))
         {
             MessageBox.Show(
@@ -1000,20 +996,21 @@ public partial class MainWindow : Window
 
     private async void ImportPack_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        string? packPath = TextInputWindow.Show(
+            this,
+            "导入整合包",
+            "整合包文件的完整路径（.mrpack / .zip / .rar / .7z / .tar；从资源管理器复制路径粘贴进来）：",
+            "");
+        if (string.IsNullOrWhiteSpace(packPath) || !File.Exists(packPath))
         {
-            Filter = "整合包 (*.mrpack;*.zip;*.rar;*.7z;*.tar)|*.mrpack;*.zip;*.rar;*.7z;*.tar",
-            Title = "选择整合包",
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
+            Log("整合包文件不存在：" + packPath);
             return;
         }
 
+        Log($"导入整合包：{packPath}");
         try
         {
-            PackKind kind = PackImporter.DetectKind(dialog.FileName);
+            PackKind kind = PackImporter.DetectKind(packPath);
             string? cfKey = CurseForgeClient.ResolveKey(_installRoot);
 
             if (kind == PackKind.CurseForge && cfKey is null)
@@ -1030,7 +1027,7 @@ public partial class MainWindow : Window
             }
 
             var imported = await PackImporter.ImportAsync(
-                dialog.FileName,
+                packPath,
                 _installRoot,
                 message => Dispatcher.Invoke(() => Log(message)),
                 cfKey);
@@ -1084,18 +1081,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new OpenFolderDialog
+        string? exportRoot = TextInputWindow.Show(
+            this,
+            "导出包",
+            "导出到哪个目录的完整路径（会在里面新建 <实例名>-pack）：",
+            "");
+        if (string.IsNullOrWhiteSpace(exportRoot) || !Directory.Exists(exportRoot))
         {
-            Title = "选择导出到哪里（会在里面新建一个整合包目录）",
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
+            Log("导出目录不存在：" + exportRoot);
             return;
         }
 
         string instanceDir = InstanceStore.DirFor(_installRoot, instance.Name);
-        string output = Path.Combine(dialog.FolderName, $"{instance.Name}-pack");
+        string output = Path.Combine(exportRoot, $"{instance.Name}-pack");
 
         try
         {
@@ -2069,19 +2067,18 @@ public partial class MainWindow : Window
 
     private void AddMod_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        string? modPath = TextInputWindow.Show(
+            this,
+            "添加 mod",
+            "mod jar 的完整路径（可粘贴；多个请一个一个加）：",
+            "");
+        if (string.IsNullOrWhiteSpace(modPath) || !File.Exists(modPath))
         {
-            Filter = "Fabric mod (*.jar)|*.jar",
-            Multiselect = true,
-            Title = "选择 mod jar",
-        };
-
-        if (dialog.ShowDialog() != true)
-        {
+            Log("mod 文件不存在：" + modPath);
             return;
         }
 
-        InstallMods(CurrentGameDir(), dialog.FileNames);
+        InstallMods(CurrentGameDir(), new[] { modPath });
         RefreshMods();
     }
 
@@ -2758,6 +2755,9 @@ public partial class MainWindow : Window
             // 不建控制台窗口：否则用户关掉黑框会向 java 发 CTRL_CLOSE，进程以 0xC000013A 秒退。
             CreateNoWindow = true,
             WorkingDirectory = result.GameDir,
+            // 把 java 的原始输出收下来：启动即退出（退出码非 0）时没有这份就没法查原因。
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
         };
 
         Process? process = Process.Start(info);
@@ -2766,6 +2766,15 @@ public partial class MainWindow : Window
             Log("启动失败：进程没有创建");
             return;
         }
+
+        string consolePath = Path.Combine(result.GameDir, "logs", $"launcher-java-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(consolePath)!);
+        var consoleWriter = new StreamWriter(consolePath, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true };
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) { try { consoleWriter.WriteLine(e.Data); } catch { } } };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) { try { consoleWriter.WriteLine("[stderr] " + e.Data); } catch { } } };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        Log($"java 控制台输出：{consolePath}");
 
         _gameProcess = process;
         _gameStartedAt = DateTime.Now;
